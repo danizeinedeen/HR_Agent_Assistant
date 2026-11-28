@@ -1,0 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+streamlit
+langgraph>=1.0,<2
+langchain>=1.0,<2
+langchain-google-genai
+google-genai
+supabase
+sentence-transformers
+python-dotenv
