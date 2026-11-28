@@ -106,7 +106,8 @@ class HRAgent:
 
     def _graph(self, key_index: int):
         if key_index not in self.graphs:
-            llm = init_chat_model(MODEL, api_key=API_KEYS[key_index])
+            # timeout + only 1 retry: a slow or rate-limited key fails fast, so the next key is tried
+            llm = init_chat_model(MODEL, api_key=API_KEYS[key_index], timeout=60, max_retries=1)
             self.graphs[key_index] = create_react_agent(llm, self.tools, prompt=self.prompt)
         return self.graphs[key_index]
 

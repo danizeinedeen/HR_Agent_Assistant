@@ -232,7 +232,13 @@ def api_keys():
 def get_llm(api_key):
     from langchain.chat_models import init_chat_model
 
-    return init_chat_model(os.environ.get("LLM_MODEL", "google_genai:gemini-3.6-flash"), api_key=api_key)
+    # timeout + only 1 retry: a slow or rate-limited key fails fast, so the next key is tried
+    return init_chat_model(
+        os.environ.get("LLM_MODEL", "google_genai:gemini-3.6-flash"),
+        api_key=api_key,
+        timeout=60,
+        max_retries=1,
+    )
 
 
 @st.cache_resource
