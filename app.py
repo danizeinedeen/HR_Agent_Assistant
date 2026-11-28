@@ -39,6 +39,18 @@ def show_sources(sources):
                 st.write(f'• {s["document"]} - {s["section"]} (p. {s["page"]})')
 
 
+def show_demo_box():
+    """Shows a demo login under the form (only if DEMO_EMAIL and DEMO_PASSWORD are set)."""
+    demo_email = os.environ.get("DEMO_EMAIL")
+    demo_password = os.environ.get("DEMO_PASSWORD")
+    if demo_email and demo_password:
+        with st.container(border=True):
+            st.markdown("**🔑 Demo account (for testing)**")
+            st.caption("Copy these into the form above to log in:")
+            st.code(demo_email, language=None)
+            st.code(demo_password, language=None)
+
+
 # ---------- Login screen ----------
 if st.session_state.user is None:
     st.title("💼 HR Assistant")
@@ -55,6 +67,7 @@ if st.session_state.user is None:
             st.rerun()
         else:
             st.error("Wrong email or password.")
+    show_demo_box()
     st.stop()
 
 # ---------- Chat screen ----------
