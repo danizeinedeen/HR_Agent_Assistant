@@ -222,20 +222,36 @@ def employee_activity(emp_convs):
 
 
 # ---------------- LLM (one plain call, no agent) ----------------
+def api_keys():
+    """GOOGLE_API_KEY, GOOGLE_API_KEY_2, GOOGLE_API_KEY_3 ... (extra ones are optional)."""
+    names = ["GOOGLE_API_KEY"] + [f"GOOGLE_API_KEY_{i}" for i in range(2, 11)]
+    return [os.environ[n].strip() for n in names if os.environ.get(n)]
+
+
 @st.cache_resource
-def get_llm():
+def get_llm(api_key):
     from langchain.chat_models import init_chat_model
 
-    return init_chat_model(os.environ.get("LLM_MODEL", "google_genai:gemini-3.6-flash"))
+    return init_chat_model(os.environ.get("LLM_MODEL", "google_genai:gemini-3.6-flash"), api_key=api_key)
+
+
+@st.cache_resource
+def key_state():
+    return {"i": 0}      # remembers which key worked last
 
 
 def ask_llm(prompt):
-    try:
-        return text_of(get_llm().invoke(prompt).content)
-    except Exception as e:
-        print("LLM error:", repr(e))
-        st.error("Could not generate this right now. Try again in a moment.")
-        return None
+    keys = api_keys()
+    state = key_state()
+    for _ in range(len(keys)):                  # try each key at most once
+        i = state["i"] % len(keys)
+        try:
+            return text_of(get_llm(keys[i]).invoke(prompt).content)
+        except Exception as e:
+            print(f"API key #{i + 1} failed ({type(e).__name__}); trying the next key")
+            state["i"] = (i + 1) % len(keys)
+    st.error("Could not generate this right now. Try again in a moment.")
+    return None
 
 
 CONVERSATION_PROMPT = """You are helping a CEO review one conversation between an employee and the
