@@ -21,6 +21,8 @@ except Exception:
 from dotenv import load_dotenv  # noqa: E402
 from supabase import create_client  # noqa: E402
 
+import monitor  # noqa: E402
+
 load_dotenv()
 
 st.set_page_config(page_title="HR Assistant - CEO Dashboard", page_icon="📊", layout="wide")
@@ -330,7 +332,9 @@ with st.sidebar:
     st.caption("Times are shown in UTC.")
 
 st.title("📊 HR Assistant Dashboard")
-tab_overview, tab_unanswered, tab_convs = st.tabs(["Overview", "Unanswered questions", "Conversations"])
+tab_overview, tab_health, tab_unanswered, tab_convs = st.tabs(
+    ["Overview", "Agent health", "Unanswered questions", "Conversations"]
+)
 
 # ----- Overview -----
 with tab_overview:
@@ -362,6 +366,85 @@ with tab_overview:
         )
     else:
         st.info("No conversations yet.")
+
+# ----- Agent health -----
+with tab_health:
+    status = monitor.current_status(db)
+    used = monitor.incidents_since_reset(db)
+    remaining = max(monitor.THRESHOLD - used, 0)
+    ceo_name = st.session_state.ceo["full_name"]
+
+    st.subheader("HR Agent - Health Monitor")
+    if status["suspended"]:
+        how = "automatic" if status["source"] == "auto" else "manual"
+        st.error(f"🔴 Suspended ({how})")
+    else:
+        st.success("🟢 Active")
+
+    st.metric("Unsupported answers", f"{used} / {monitor.THRESHOLD}", border=True)
+    st.progress(min(used / monitor.THRESHOLD, 1.0))
+    st.caption(
+        f"{used} detected incidents out of {monitor.THRESHOLD} allowed. "
+        f"Remaining incidents before suspension: {remaining}"
+    )
+
+    # --- Suspend now / Resume (undo) ---
+    if not status["suspended"]:
+        if not st.session_state.get("confirm_suspend"):
+            if st.button("⏸ Suspend now", type="primary"):
+                st.session_state["confirm_suspend"] = True
+                st.rerun()
+        else:
+            st.warning("Suspend the agent? Employees cannot use it until you resume it.")
+            b1, b2, _ = st.columns([1, 1, 4])
+            if b1.button("Yes, suspend"):
+                monitor.log_event(db, "suspended", "manual", ceo_name)
+                st.session_state["confirm_suspend"] = False
+                st.rerun()
+            if b2.button("Cancel"):
+                st.session_state["confirm_suspend"] = False
+                st.rerun()
+    else:
+        if st.button("▶ Resume (undo)", type="primary"):
+            reset = status["source"] == "auto"     # after an automatic suspension the counter restarts at 0
+            monitor.log_event(
+                db, "resumed", "manual", ceo_name, reset_counter=reset,
+                note="counter reset to 0" if reset else None,
+            )
+            st.rerun()
+        if status["source"] == "auto":
+            st.caption("Resuming after an automatic suspension resets the counter to 0.")
+
+    # --- Incident history ---
+    st.subheader("Incident history")
+    incidents = monitor.list_incidents(db)
+    reset_time = monitor.last_reset_time(db)
+    if not incidents:
+        st.info("No incidents so far.")
+    for inc in incidents:
+        when = pd.to_datetime(inc["created_at"], utc=True)
+        counted = reset_time is None or when > pd.to_datetime(reset_time, utc=True)
+        title = f"{when.strftime('%d %b %H:%M')} - {inc['reason'] or 'Unsupported answer'}  |  {inc['severity'].capitalize()}"
+        if not counted:
+            title += "  (before last reset)"
+        with st.expander(title):
+            st.markdown(f"**Question:** {inc['question']}")
+            st.markdown(f"**Blocked answer:** {inc['answer']}")
+
+    # --- Event log ---
+    st.subheader("Event log")
+    events = monitor.list_events(db)
+    if events:
+        log = pd.DataFrame(events)
+        log["Time"] = pd.to_datetime(log["created_at"], utc=True).dt.strftime("%d %b %Y, %H:%M")
+        st.dataframe(
+            log[["Time", "event", "source", "actor", "note"]].rename(
+                columns={"event": "Event", "source": "Source", "actor": "By", "note": "Note"}
+            ),
+            hide_index=True,
+        )
+    else:
+        st.caption("No suspend or resume events yet.")
 
 # ----- Unanswered questions (all employees, no names) -----
 with tab_unanswered:

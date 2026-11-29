@@ -10,8 +10,9 @@ from sentence_transformers import SentenceTransformer
 _embedder = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
-def make_tools(db, employee_id: str, sources_log: list):
-    """db = Supabase client, sources_log = list that collects cited sources."""
+def make_tools(db, employee_id: str, sources_log: list, retrieved_log: list):
+    """db = Supabase client, sources_log = list that collects cited sources,
+    retrieved_log = list that collects the retrieved policy text (used by the checker)."""
 
     @tool
     def search_policies(query: str) -> str:
@@ -29,6 +30,7 @@ def make_tools(db, employee_id: str, sources_log: list):
         for r in rows:
             ref = f'{r["document"]}, section "{r["section"]}", p. {r["page"]}'
             parts.append(f"[{ref}]\n{r['content']}")
+            retrieved_log.append(r["content"])
             src = {"document": r["document"], "section": r["section"], "page": r["page"]}
             if src not in sources_log:
                 sources_log.append(src)
